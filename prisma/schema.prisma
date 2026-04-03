@@ -1,0 +1,306 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User roles
+enum UserRole {
+  CUSTOMER
+  VENDOR
+  ADMIN
+}
+
+// Service categories
+enum ServiceCategory {
+  CHEF
+  CATERING
+  BARTENDER
+  DECORATOR
+  DJ
+  ENTERTAINER
+  CLEANER
+  WAITER
+  PHOTOGRAPHER
+  VIDEORAPHER
+}
+
+// Booking status
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+// Payment status
+enum PaymentStatus {
+  PENDING
+  PAID
+  PARTIALLY_PAID
+  REFUNDED
+  FAILED
+}
+
+// User model (customers, vendors, admins)
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  phone       String?
+  name        String
+  avatar      String?
+  role        UserRole  @default(CUSTOMER)
+  isVerified  Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Customer specific
+  customerBookings Booking[] @relation("CustomerBookings")
+  customerReviews  Review[]   @relation("CustomerReviews")
+
+  // Vendor specific
+  vendorProfile    VendorProfile?
+  vendorServices   Service[]
+  vendorBookings   Booking[]   @relation("VendorBookings")
+  vendorReviews    Review[]    @relation("VendorReviews")
+
+  // Admin specific
+  adminActions     AdminAction[]
+
+  @@map("users")
+}
+
+// Vendor profile with detailed information
+model VendorProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  bio         String?
+  experience  Int?     // years of experience
+  location    String
+  city        String
+  state       String?
+  pincode     String?
+  kycVerified Boolean  @default(false)
+  kycDocument String?  // URL to KYC document
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  availability VendorAvailability[]
+  earnings    Earnings[]
+
+  @@map("vendor_profiles")
+}
+
+// Vendor availability calendar
+model VendorAvailability {
+  id        String   @id @default(cuid())
+  vendorId  String
+  date      DateTime
+  isAvailable Boolean @default(true)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vendor    VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, date])
+  @@map("vendor_availability")
+}
+
+// Services offered by vendors
+model Service {
+  id          String         @id @default(cuid())
+  vendorId    String
+  name        String
+  description String
+  category    ServiceCategory
+  pricePerHour Float?
+  pricePerEvent Float?
+  minGuests   Int?
+  maxGuests   Int?
+  duration    Int?           // duration in hours
+  images      String?       // JSON array of image URLs
+  videos      String?       // JSON array of video URLs
+  isActive    Boolean        @default(true)
+  featured    Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  vendor      User           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  bookings    Booking[]
+  reviews     Review[]
+  addons      ServiceAddon[]
+
+  @@map("services")
+}
+
+// Service add-ons (extra ingredients, decoration, etc.)
+model ServiceAddon {
+  id        String   @id @default(cuid())
+  serviceId String
+  name      String
+  price     Float
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  bookingAddons BookingAddon[]
+
+  @@map("service_addons")
+}
+
+// Bookings
+model Booking {
+  id              String        @id @default(cuid())
+  customerId      String
+  vendorId        String
+  serviceId       String
+  eventDate       DateTime
+  eventTime       String
+  duration        Int           // in hours
+  guestCount      Int
+  location        String
+  city            String
+  totalAmount     Float
+  advanceAmount   Float?
+  status          BookingStatus @default(PENDING)
+  specialRequests String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  customer        User          @relation("CustomerBookings", fields: [customerId], references: [id])
+  vendor          User          @relation("VendorBookings", fields: [vendorId], references: [id])
+  service         Service       @relation(fields: [serviceId], references: [id])
+  payments        Payment[]
+  reviews         Review[]
+  addons          BookingAddon[]
+
+  @@map("bookings")
+}
+
+// Booking add-ons (selected add-ons for a specific booking)
+model BookingAddon {
+  id        String   @id @default(cuid())
+  bookingId String
+  addonId   String
+  quantity  Int      @default(1)
+  price     Float
+  createdAt DateTime @default(now())
+
+  booking   Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  addon     ServiceAddon  @relation(fields: [addonId], references: [id])
+
+  @@map("booking_addons")
+}
+
+// Payments
+model Payment {
+  id            String        @id @default(cuid())
+  bookingId     String
+  amount        Float
+  paymentMethod String        // UPI, CARD, WALLET, etc.
+  transactionId String?       // external transaction ID
+  status        PaymentStatus @default(PENDING)
+  paymentDate   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  booking       Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+// Reviews and ratings
+model Review {
+  id        String   @id @default(cuid())
+  bookingId String   @unique
+  customerId String
+  vendorId  String
+  serviceId String
+  rating    Int      // 1-5 stars
+  comment   String?
+  images    String? // JSON array of review photos
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  customer  User     @relation("CustomerReviews", fields: [customerId], references: [id])
+  vendor    User     @relation("VendorReviews", fields: [vendorId], references: [id])
+  service   Service  @relation(fields: [serviceId], references: [id])
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+// Vendor earnings
+model Earnings {
+  id          String   @id @default(cuid())
+  vendorId    String
+  bookingId   String
+  amount      Float
+  commission  Float    // platform commission
+  netAmount   Float    // amount after commission
+  status      String   // PENDING, PAID, WITHDRAWN
+  paidAt      DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@map("earnings")
+}
+
+// Admin actions for audit trail
+model AdminAction {
+  id        String   @id @default(cuid())
+  adminId   String
+  action    String   // APPROVE_VENDOR, BLOCK_USER, etc.
+  targetId  String?  // ID of the target entity
+  targetType String? // USER, BOOKING, SERVICE, etc.
+  details   String?  // additional details
+  createdAt DateTime @default(now())
+
+  admin     User     @relation(fields: [adminId], references: [id])
+
+  @@map("admin_actions")
+}
+
+// Chat messages between customers and vendors
+model ChatMessage {
+  id        String   @id @default(cuid())
+  bookingId String
+  senderId  String
+  receiverId String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("chat_messages")
+}
+
+// Notifications
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   // BOOKING_CONFIRMED, PAYMENT_RECEIVED, etc.
+  isRead    Boolean  @default(false)
+  data      String?  // JSON data for additional info
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
