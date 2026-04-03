@@ -150,6 +150,19 @@ export default function Home() {
                     <AvatarFallback>{session.user?.name?.[0]}</AvatarFallback>
                   </Avatar>
                   <span className="text-sm font-medium hidden md:block">{session.user?.name}</span>
+                  
+                  {session.user?.role === "VENDOR" && (
+                    <Link href="/dashboard">
+                      <Button variant="outline" size="sm">Dashboard</Button>
+                    </Link>
+                  )}
+                  
+                  {session.user?.role === "ADMIN" && (
+                    <Link href="/admin">
+                      <Button variant="outline" size="sm">Admin Panel</Button>
+                    </Link>
+                  )}
+                  
                   <Button variant="outline" size="sm" onClick={() => signOut()}>
                     Sign Out
                   </Button>

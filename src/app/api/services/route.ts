@@ -15,10 +15,7 @@ export async function GET(request: NextRequest) {
     const where: any = {
       isActive: true,
       vendor: {
-        isActive: true,
-        vendorProfile: {
-          isVerified: true
-        }
+        isActive: true
       }
     }
 
@@ -92,7 +89,9 @@ export async function GET(request: NextRequest) {
     })
 
     // Calculate average rating for each service
-    const servicesWithRating = services.map(service => {
+    const servicesWithRating = services
+      .filter(service => service.vendor.vendorProfile?.kycVerified) // Only show verified vendors
+      .map(service => {
       const totalRating = service.reviews.reduce((sum, review) => sum + review.rating, 0)
       const averageRating = service.reviews.length > 0 ? totalRating / service.reviews.length : 0
       

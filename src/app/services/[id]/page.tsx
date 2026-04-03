@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Calendar } from "@/components/ui/calendar"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
+import { PaymentForm } from "@/components/payment-form"
 import { 
   Star, 
   MapPin, 
@@ -27,7 +28,8 @@ import {
   Users as UsersIcon,
   Check,
   Info,
-  ArrowLeft
+  ArrowLeft,
+  X
 } from "lucide-react"
 import Link from "next/link"
 
@@ -68,6 +70,9 @@ export default function ServiceDetailPage() {
   const [loading, setLoading] = useState(true)
   const [bookingLoading, setBookingLoading] = useState(false)
   const [showBookingForm, setShowBookingForm] = useState(false)
+  const [showPaymentForm, setShowPaymentForm] = useState(false)
+  const [createdBookingId, setCreatedBookingId] = useState<string | null>(null)
+  const [paymentError, setPaymentError] = useState<string | null>(null)
   
   // Booking form state
   const [eventDate, setEventDate] = useState<Date>()
@@ -118,6 +123,7 @@ export default function ServiceDetailPage() {
 
     try {
       setBookingLoading(true)
+      setPaymentError(null)
       
       const bookingData = {
         serviceId: service.id,
@@ -142,8 +148,10 @@ export default function ServiceDetailPage() {
       const result = await response.json()
 
       if (response.ok) {
-        alert('Booking request sent successfully! The vendor will confirm soon.')
+        setCreatedBookingId(result.booking.id)
         setShowBookingForm(false)
+        setShowPaymentForm(true)
+        
         // Reset form
         setEventDate(undefined)
         setEventTime("")
@@ -161,6 +169,16 @@ export default function ServiceDetailPage() {
     } finally {
       setBookingLoading(false)
     }
+  }
+
+  const handlePaymentSuccess = () => {
+    setShowPaymentForm(false)
+    alert('Payment successful! Your booking has been confirmed.')
+    router.push('/bookings')
+  }
+
+  const handlePaymentError = (error: string) => {
+    setPaymentError(error)
   }
 
   const getCategoryIcon = (category: string) => {
@@ -370,10 +388,37 @@ export default function ServiceDetailPage() {
           <div className="lg:col-span-1">
             <Card className="sticky top-24">
               <CardHeader>
-                <CardTitle>Book This Service</CardTitle>
+                <CardTitle>
+                  {showPaymentForm ? "Complete Payment" : "Book This Service"}
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                {!showBookingForm ? (
+              <CardContent>
+                {showPaymentForm && createdBookingId ? (
+                  <div className="space-y-4">
+                    {paymentError && (
+                      <div className="bg-red-50 p-3 rounded-lg text-red-700 text-sm">
+                        {paymentError}
+                      </div>
+                    )}
+                    
+                    <PaymentForm
+                      bookingId={createdBookingId}
+                      amount={Math.round(calculatePrice() * 0.2)} // 20% advance
+                      isAdvance={true}
+                      onPaymentSuccess={handlePaymentSuccess}
+                      onPaymentError={handlePaymentError}
+                    />
+                    
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setShowPaymentForm(false)}
+                    >
+                      <X className="w-4 h-4 mr-2" />
+                      Cancel Payment
+                    </Button>
+                  </div>
+                ) : (
                   <div className="space-y-4">
                     <div className="text-center p-4 bg-purple-50 rounded-lg">
                       <div className="text-2xl font-bold text-purple-600">
@@ -395,133 +440,141 @@ export default function ServiceDetailPage() {
                       20% advance payment required • Free cancellation up to 24 hours before
                     </div>
                   </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium mb-2">Event Date *</label>
-                      <Input
-                        type="date"
-                        value={eventDate ? eventDate.toISOString().split('T')[0] : ''}
-                        onChange={(e) => setEventDate(new Date(e.target.value))}
-                        min={new Date().toISOString().split('T')[0]}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-2">Event Time *</label>
-                      <Input
-                        type="time"
-                        value={eventTime}
-                        onChange={(e) => setEventTime(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-2">Duration (hours)</label>
-                      <Select value={duration.toString()} onValueChange={(value) => setDuration(parseInt(value))}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="2">2 hours</SelectItem>
-                          <SelectItem value="3">3 hours</SelectItem>
-                          <SelectItem value="4">4 hours</SelectItem>
-                          <SelectItem value="5">5 hours</SelectItem>
-                          <SelectItem value="6">6 hours</SelectItem>
-                          <SelectItem value="8">8 hours</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-2">Number of Guests *</label>
-                      <Input
-                        type="number"
-                        value={guestCount}
-                        onChange={(e) => setGuestCount(parseInt(e.target.value))}
-                        min={service.minGuests || 1}
-                        max={service.maxGuests || 1000}
-                      />
-                      {service.minGuests && service.maxGuests && (
-                        <div className="text-xs text-gray-500 mt-1">
-                          Min: {service.minGuests}, Max: {service.maxGuests} guests
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-2">Event Location *</label>
-                      <Input
-                        placeholder="Enter full address"
-                        value={location}
-                        onChange={(e) => setLocation(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-2">City *</label>
-                      <Input
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder="City"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-2">Special Requests</label>
-                      <Textarea
-                        placeholder="Any special requirements or preferences..."
-                        value={specialRequests}
-                        onChange={(e) => setSpecialRequests(e.target.value)}
-                        rows={3}
-                      />
-                    </div>
-
-                    <div className="border-t pt-4">
-                      <div className="flex justify-between items-center mb-2">
-                        <span>Base Price</span>
-                        <span>₹{service.pricePerHour ? service.pricePerHour * duration : service.pricePerEvent}</span>
-                      </div>
-                      {selectedAddons.length > 0 && (
-                        <div className="flex justify-between items-center mb-2">
-                          <span>Add-ons</span>
-                          <span>
-                            ₹{selectedAddons.reduce((total, addonId) => {
-                              const addon = service.addons?.find(a => a.id === addonId)
-                              return total + (addon?.price || 0)
-                            }, 0)}
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex justify-between items-center font-bold text-lg pt-2 border-t">
-                        <span>Total</span>
-                        <span className="text-purple-600">₹{calculatePrice()}</span>
-                      </div>
-                      <div className="text-xs text-gray-500 mt-2">
-                        Advance (20%): ₹{Math.round(calculatePrice() * 0.2)}
-                      </div>
-                    </div>
-
-                    <div className="flex space-x-2">
-                      <Button
-                        variant="outline"
-                        className="flex-1"
-                        onClick={() => setShowBookingForm(false)}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
-                        onClick={handleBooking}
-                        disabled={bookingLoading}
-                      >
-                        {bookingLoading ? 'Booking...' : 'Confirm Booking'}
-                      </Button>
-                    </div>
-                  </div>
                 )}
               </CardContent>
             </Card>
+            
+            {/* Booking Form */}
+            {showBookingForm && !showPaymentForm && (
+              <Card className="sticky top-24 mt-6">
+                <CardHeader>
+                  <CardTitle>Booking Details</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium mb-2">Event Date *</label>
+                    <Input
+                      type="date"
+                      value={eventDate ? eventDate.toISOString().split('T')[0] : ''}
+                      onChange={(e) => setEventDate(new Date(e.target.value))}
+                      min={new Date().toISOString().split('T')[0]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">Event Time *</label>
+                    <Input
+                      type="time"
+                      value={eventTime}
+                      onChange={(e) => setEventTime(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">Duration (hours)</label>
+                    <Select value={duration.toString()} onValueChange={(value) => setDuration(parseInt(value))}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="2">2 hours</SelectItem>
+                        <SelectItem value="3">3 hours</SelectItem>
+                        <SelectItem value="4">4 hours</SelectItem>
+                        <SelectItem value="5">5 hours</SelectItem>
+                        <SelectItem value="6">6 hours</SelectItem>
+                        <SelectItem value="8">8 hours</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">Number of Guests *</label>
+                    <Input
+                      type="number"
+                      value={guestCount}
+                      onChange={(e) => setGuestCount(parseInt(e.target.value))}
+                      min={service.minGuests || 1}
+                      max={service.maxGuests || 1000}
+                    />
+                    {service.minGuests && service.maxGuests && (
+                      <div className="text-xs text-gray-500 mt-1">
+                        Min: {service.minGuests}, Max: {service.maxGuests} guests
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">Event Location *</label>
+                    <Input
+                      placeholder="Enter full address"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">City *</label>
+                    <Input
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="City"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">Special Requests</label>
+                    <Textarea
+                      placeholder="Any special requirements or preferences..."
+                      value={specialRequests}
+                      onChange={(e) => setSpecialRequests(e.target.value)}
+                      rows={3}
+                    />
+                  </div>
+
+                  <div className="border-t pt-4">
+                    <div className="flex justify-between items-center mb-2">
+                      <span>Base Price</span>
+                      <span>₹{service.pricePerHour ? service.pricePerHour * duration : service.pricePerEvent}</span>
+                    </div>
+                    {selectedAddons.length > 0 && (
+                      <div className="flex justify-between items-center mb-2">
+                        <span>Add-ons</span>
+                        <span>
+                          ₹{selectedAddons.reduce((total, addonId) => {
+                            const addon = service.addons?.find(a => a.id === addonId)
+                            return total + (addon?.price || 0)
+                          }, 0)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center font-bold text-lg pt-2 border-t">
+                      <span>Total</span>
+                      <span className="text-purple-600">₹{calculatePrice()}</span>
+                    </div>
+                    <div className="text-xs text-gray-500 mt-2">
+                      Advance (20%): ₹{Math.round(calculatePrice() * 0.2)}
+                    </div>
+                  </div>
+
+                  <div className="flex space-x-2">
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setShowBookingForm(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
+                      onClick={handleBooking}
+                      disabled={bookingLoading}
+                    >
+                      {bookingLoading ? 'Creating...' : 'Continue to Payment'}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
         </div>
       </div>
